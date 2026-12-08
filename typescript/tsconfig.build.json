@@ -1,5 +1,5 @@
 {
-  // Declarations-only build for the wevm-style packaging: tsc emits only
+  // Declarations-only build for the wevm-style packaging: TSRS emits only
   // `.d.ts` (+ maps) into `_types/`. Runtime JS is emitted by rollup
   // (rollup.config.mjs) into `_esm/` and `_cjs/`.
   //
