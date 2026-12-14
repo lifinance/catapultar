@@ -59,10 +59,14 @@ export type CatExecuteOptions = {
    */
   validationParams?: readonly `0x${string}`[];
   /**
-   * Signature over the execute constraint by the account that is spent from.
-   * Default `"0x"`: a smart account approved the constraint digest in its own
-   * storage. An externally owned account approves nothing on chain, so its
-   * signature travels here.
+   * The `entry` signature by the account that is spent from. Default `"0x"`:
+   * a Catapultar account approved the constraint digest in its own storage,
+   * so the validator accepts an empty signature. A code-free account (an EOA)
+   * approves no digest, so its owner signs the constraint's typed data
+   * (`constraintTypedData`, or `constraintV2TypedData` with a commitment) and
+   * the signature travels here; the account still approves the validator for
+   * each allowance token. An account with code, an EIP-7702-delegated EOA
+   * included, is checked by ERC-1271 only.
    */
   signature?: `0x${string}`;
 };
@@ -573,7 +577,7 @@ export class ConstrainedAssetTransaction {
           validationProgram: [],
           validationParams: [],
         },
-        // A refund always spends from the smart account.
+        // The embedded account pre-approved the refund digest.
         signature: "0x",
       });
     }
@@ -590,7 +594,7 @@ export class ConstrainedAssetTransaction {
         spend: a.amount,
       })),
       outcomes: this.refundOutcomes(opt.refund),
-      // A refund always spends from the smart account.
+      // The embedded account pre-approved the refund digest.
       signature: "0x",
     });
   }
@@ -620,13 +624,14 @@ export class ConstrainedAssetTransaction {
    * Build the full ordered call sequence for the common flow: deploy the
    * account with the constraint embedded, run the embedded approval, then
    * execute the constraint. Returns `[deployCall, actionCall, entryCall]` (in
-   * execution order) plus the account address.
+   * execution order) plus the account address. The entry call carries no
+   * signature: the embedded approval approves the digest on the account.
    */
   asExecutionBundle(opt: {
     salt: `0x${string}`;
     owner: Owner;
     factory?: Factory;
-    execute: Omit<CatExecuteOptions, "address">;
+    execute: Omit<CatExecuteOptions, "address" | "signature">;
   }): {
     deployCall: Call;
     actionCall: Call;
@@ -645,7 +650,13 @@ export class ConstrainedAssetTransaction {
       owner: opt.owner,
       factory: opt.factory,
     });
-    const entryCall = this.asExecuteCall({ address, ...opt.execute });
+    // `execute` may be a wider object that still holds an `address` or a
+    // `signature`; the bundle's account and its empty signature win.
+    const entryCall = this.asExecuteCall({
+      ...opt.execute,
+      address,
+      signature: "0x",
+    });
     return { deployCall, actionCall, entryCall, address };
   }
 }

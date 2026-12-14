@@ -409,6 +409,15 @@ const fillCall = cat.asFillCall(
 );
 ```
 
+##### Wallet accounts
+
+`asExecuteCall` also builds the entry call for an account the builder did not deploy, such as a user's wallet. A code-free account (an EOA) approves no digest on chain, so its owner signs the execute constraint and `asExecuteCall({ ..., signature })` passes that signature as `entry`'s last argument. The validator recovers it with ECDSA: 65-byte `r, s, v` or 64-byte EIP-2098.
+
+- The owner signs the typed data of the constraint the call settles: `constraintTypedData({ chainId, verifyingContract: validator }, { allowances, outcomes, executor, nonce })`, or on v2 `constraintV2TypedData` with the binding and the commitment hashes added. Through an IntentExecutor, `executor` is the IntentExecutor, not the solver.
+- The wallet still approves the validator for each allowance token: the validator pulls the spend with `transferFrom`.
+- An account with code, an EIP-7702-delegated EOA included, is checked by ERC-1271 only, so it needs the signature its `isValidSignature` accepts.
+- Without `signature` the call carries `"0x"`, which only an account that approved the digest accepts. `asExecutionBundle` and `asRefundCall` always send `"0x"`.
+
 #### Validation programs (CATValidatorV2)
 
 `CATValidatorV2` extends the audited CAT validator (`2026.04.23_Catapultar.pdf`) with a committed validation program: an assert-only LI.FI VirtualMachine program that runs by `staticcall` after the outcome check and can only add conditions to it. The constraint commits the program's hash and the hash of its parameter words, so the account address commits to them too. An empty program commits zero hashes and settles exactly as v1, without calling the VirtualMachine.
