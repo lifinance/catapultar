@@ -4,9 +4,13 @@ import {
   decodeFunctionData,
   encodeFunctionData,
   http,
+  getAddress,
   zeroAddress,
 } from "viem";
-import { ConstrainedAssetTransaction } from "./constrainedtransaction";
+import {
+  ConstrainedAssetTransaction,
+  type CatExecuteOptions,
+} from "./constrainedtransaction";
 import { anvil } from "viem/chains";
 import { rpcUrl } from "../../test/setup";
 import { random } from "../utils/helpers";
@@ -98,6 +102,39 @@ describe("ConstrainedAssetTransaction", () => {
 
       // The validator must actually flow into the digest/address derivation.
       expect(customBundle.address).not.toBe(defaultBundle.address);
+    });
+
+    it("asExecutionBundle settles its own account with an empty signature, whatever execute carries", () => {
+      const amount = 10n ** 18n;
+      const catx = new ConstrainedAssetTransaction({
+        executor: zeroAddress,
+        chainId: 31337,
+      });
+      catx.addAllowances({ token: token1, amount });
+      catx.addOutcomes({ token: token2, amount, destination: zeroAddress });
+      // Options built for a wallet's entry still satisfy the bundle's narrower
+      // `execute` type, account and signature included.
+      const execute: CatExecuteOptions = {
+        address: random(20),
+        executionTarget: token2,
+        executionPayload: "0x",
+        spends: [amount],
+        signature: `0x${"ab".repeat(64)}1b`,
+      };
+
+      const bundle = catx.asExecutionBundle({
+        salt: random(32),
+        owner: { type: "ecdsa", address: random(20) },
+        execute,
+      });
+      const args = decodeFunctionData({
+        abi: CAT_VALIDATOR_ABI,
+        data: bundle.entryCall.data,
+      }).args;
+
+      // viem decodes addresses checksummed.
+      expect(args[2]).toBe(getAddress(bundle.address));
+      expect(args.at(-1)).toBe("0x");
     });
 
     it("asExecuteCall passes the owner signature as the last entry argument", () => {
