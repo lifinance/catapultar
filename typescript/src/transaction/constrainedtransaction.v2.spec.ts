@@ -17,7 +17,7 @@ import {
   type Hex,
 } from "viem";
 import { anvil } from "viem/chains";
-import { privateKeyToAccount } from "viem/accounts";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import {
   ConstrainedAssetTransaction,
   type CatExecuteOptions,
@@ -33,6 +33,7 @@ import CATAPULTAR_ABI from "../abi/catapultar";
 import {
   constraintV2Digest,
   constraintV2Domain,
+  constraintV2TypedData,
   hashValidationParams,
   hashValidationProgram,
   refundBinding,
@@ -1169,6 +1170,134 @@ describe("ConstrainedAssetTransaction v2", () => {
         expect(await balanceOf(token1, account.address)).toBe(0n);
       },
     );
+
+    // A code-free wallet approves no digest on chain, so its owner signs the
+    // constraint and the entry call carries the signature.
+    describe("from a wallet account", () => {
+      const amount1 = 10n ** 18n;
+      const amount2 = 10n ** 6n;
+
+      /**
+       * A fresh code-free wallet holding `amount1` token1 and approving the
+       * validator for it, and a committed-program constraint that spends it
+       * into a token2 outcome for `recipient`. `typedData` is the constraint
+       * the owner signs, built from the builder's public state.
+       */
+      async function fundedWallet(recipient: Hex) {
+        const owner = privateKeyToAccount(generatePrivateKey());
+        await testClient.setBalance({
+          address: owner.address,
+          value: 10n ** 18n,
+        });
+        await send({
+          to: token1,
+          data: encodeFunctionData({
+            abi: MOCKERC20_abi,
+            functionName: "mint",
+            args: [owner.address, amount1],
+          }),
+        });
+        const approveHash = await createWalletClient({
+          account: owner,
+          chain: anvil,
+          transport: http(rpcUrl()),
+        }).writeContract({
+          address: token1,
+          abi: erc20Abi,
+          functionName: "approve",
+          args: [validator, amount1],
+        });
+        const approval = await publicClient.waitForTransactionReceipt({
+          hash: approveHash,
+        });
+        expect(approval.status).toBe("success");
+
+        const catx = new ConstrainedAssetTransaction({
+          executor: wallet.address,
+          chainId: anvil.id,
+        })
+          .addAllowances({ token: token1, amount: amount1 })
+          .addOutcomes({
+            token: token2,
+            amount: amount2,
+            destination: recipient,
+          })
+          .setValidationCommitment(COMMITMENT);
+        const typedData = constraintV2TypedData(
+          { chainId: anvil.id, verifyingContract: validator },
+          {
+            allowances: catx.allowances,
+            outcomes: catx.outcomes,
+            executor: catx.executor,
+            nonce: catx.constraintNonce,
+            ...UNBOUND_EXECUTION,
+            ...COMMITMENT,
+          },
+        );
+        const execute: CatExecuteOptions = {
+          address: owner.address,
+          executionTarget: token2,
+          executionPayload: encodeFunctionData({
+            abi: MOCKERC20_abi,
+            functionName: "mint",
+            args: [validator, amount2],
+          }),
+          spends: [amount1],
+          validator,
+          validationProgram: PROGRAM,
+          validationParams: PARAMS,
+        };
+        return { owner, catx, typedData, execute };
+      }
+
+      /** Simulate an entry call from the executor, decoding its revert. */
+      function simulateEntry(call: { data: Hex }) {
+        return publicClient.simulateContract({
+          account: wallet.address,
+          address: validator,
+          abi: CAT_VALIDATOR_V2_ABI,
+          functionName: "entry",
+          args: entryArgs(call),
+        });
+      }
+
+      it.skipIf(!hasArtifact)(
+        "settles with the owner's signature over the v2 typed data",
+        async () => {
+          const recipient = random(20);
+          const { owner, catx, typedData, execute } =
+            await fundedWallet(recipient);
+          const signature = await owner.signTypedData(typedData);
+          await send(catx.asExecuteCall({ ...execute, signature }));
+          expect(await balanceOf(token1, owner.address)).toBe(0n);
+          expect(await balanceOf(token2, recipient)).toBe(amount2);
+        },
+      );
+
+      it.skipIf(!hasArtifact)(
+        "reverts BadSignature without a signature",
+        async () => {
+          const { catx, execute } = await fundedWallet(random(20));
+          await expect(
+            simulateEntry(catx.asExecuteCall(execute)),
+          ).rejects.toThrow(/BadSignature/);
+        },
+      );
+
+      it.skipIf(!hasArtifact)(
+        "reverts BadSignature on another key's signature",
+        async () => {
+          const { catx, typedData, execute } = await fundedWallet(random(20));
+          const signature =
+            await privateKeyToAccount(generatePrivateKey()).signTypedData(
+              typedData,
+            );
+          await expect(
+            simulateEntry(catx.asExecuteCall({ ...execute, signature })),
+          ).rejects.toThrow(/BadSignature/);
+        },
+      );
+    });
 
     // The constraint names an IntentExecutor deployed from the forge artifact,
     // with the wallet as its solver, so the entry call must go through fill.
