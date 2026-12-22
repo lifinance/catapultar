@@ -33,8 +33,10 @@ abstract contract VcTestBase is Test {
 
     string internal constant HASH_PARITY_VECTORS = "hash-parity/vectors.json";
 
-    /// @dev InvariantChecker `error AssertGteFailed(uint256 a, uint256 b)`.
+    /// @dev InvariantChecker `error AssertGteFailed(uint256 a, uint256 b)` and
+    /// `error AssertLteFailed(uint256 a, uint256 b)`.
     bytes4 internal constant ASSERT_GTE_FAILED = bytes4(keccak256("AssertGteFailed(uint256,uint256)"));
+    bytes4 internal constant ASSERT_LTE_FAILED = bytes4(keccak256("AssertLteFailed(uint256,uint256)"));
 
     /// @notice The revert of `entry` when the program fails on InvariantChecker
     /// error `selector(a, b)`.
