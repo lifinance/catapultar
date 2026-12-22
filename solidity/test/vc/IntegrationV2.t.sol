@@ -66,9 +66,6 @@ contract MockSwap {
 contract IntegrationV2Test is VcTestBase {
     bytes32 internal constant REVERT_MODE = bytes32(bytes10(0x01010000000078210001));
 
-    /// @dev InvariantChecker `error AssertGteFailed(uint256 a, uint256 b)`.
-    bytes4 internal constant ASSERT_GTE_FAILED = bytes4(keccak256("AssertGteFailed(uint256,uint256)"));
-
     address internal constant DELIVERY = 0x1111111111111111111111111111111111111111;
 
     /// @dev `CATValidator.SPEND_BALANCE_OF_MAGIC`: spend the escrow's whole balance.
@@ -160,7 +157,7 @@ contract IntegrationV2Test is VcTestBase {
         Settlement memory s = _rateSettlement(delivered, 2);
         Escrow memory e = _deployEscrow(s);
 
-        vm.expectRevert(_validationFailed(delivered, REQUIRED));
+        vm.expectRevert(validationFailed(ASSERT_GTE_FAILED, delivered, REQUIRED));
         _entry(s, e);
 
         assertFalse(validator.spentNonces(e.account, s.nonce), "nonce spent despite validation failure");
@@ -203,7 +200,7 @@ contract IntegrationV2Test is VcTestBase {
         deal(WETH, address(swap), REQUIRED);
         Escrow memory e = _deployEscrow(s);
 
-        vm.expectRevert(_validationFailed(throughValidator, REQUIRED));
+        vm.expectRevert(validationFailed(ASSERT_GTE_FAILED, throughValidator, REQUIRED));
         _entry(s, e);
 
         assertFalse(validator.spentNonces(e.account, s.nonce), "nonce spent despite validation failure");
@@ -220,7 +217,7 @@ contract IntegrationV2Test is VcTestBase {
         Settlement memory s = _rateSettlement(0.95 ether, 5);
         Escrow memory e = _deployEscrow(s);
 
-        vm.expectRevert(_validationFailed(0.95 ether, REQUIRED));
+        vm.expectRevert(validationFailed(ASSERT_GTE_FAILED, 0.95 ether, REQUIRED));
         _entry(s, e);
 
         ERC7821.Call[] memory calls = new ERC7821.Call[](1);
@@ -418,15 +415,6 @@ contract IntegrationV2Test is VcTestBase {
             s.program,
             s.params,
             hex""
-        );
-    }
-
-    function _validationFailed(
-        uint256 paid,
-        uint256 required
-    ) internal pure returns (bytes memory) {
-        return abi.encodeWithSelector(
-            CATValidatorV2.ValidationFailed.selector, abi.encodeWithSelector(ASSERT_GTE_FAILED, paid, required)
         );
     }
 

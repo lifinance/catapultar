@@ -3,6 +3,7 @@ pragma solidity ^0.8.30;
 
 import { Test } from "forge-std/src/Test.sol";
 
+import { CATValidatorV2 } from "../../src/CATValidatorV2.sol";
 import { AllowanceSpend, Outcome } from "../../src/libs/LibExecutionConstraint.sol";
 import { VMCommand } from "../../src/libs/LibValidationVM.sol";
 import { V2ConstraintDigest } from "../helpers/V2ConstraintDigest.sol";
@@ -31,6 +32,19 @@ abstract contract VcTestBase is Test {
     address internal constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
 
     string internal constant HASH_PARITY_VECTORS = "hash-parity/vectors.json";
+
+    /// @dev InvariantChecker `error AssertGteFailed(uint256 a, uint256 b)`.
+    bytes4 internal constant ASSERT_GTE_FAILED = bytes4(keccak256("AssertGteFailed(uint256,uint256)"));
+
+    /// @notice The revert of `entry` when the program fails on InvariantChecker
+    /// error `selector(a, b)`.
+    function validationFailed(
+        bytes4 selector,
+        uint256 a,
+        uint256 b
+    ) internal pure returns (bytes memory) {
+        return abi.encodeWithSelector(CATValidatorV2.ValidationFailed.selector, abi.encodeWithSelector(selector, a, b));
+    }
 
     /// @notice Root of the fixtures, relative to the Foundry project root.
     function fixturesDir() internal pure returns (string memory) {
