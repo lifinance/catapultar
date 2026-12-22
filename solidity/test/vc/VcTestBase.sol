@@ -11,7 +11,7 @@ import { V2ConstraintDigest } from "../helpers/V2ConstraintDigest.sol";
  * @title Validation-program test base
  * @notice Shared plumbing for the CATValidatorV2 suites under `test/vc/`: the
  * canonical platform addresses, access to the fixtures in `test/vc/fixtures/`,
- * the Ethereum mainnet fork gate, and an EIP-712 encoding of the V2 constraint
+ * the fork gate, and an EIP-712 encoding of the V2 constraint
  * written independently of `LibExecutionConstraintV2`.
  *
  * Fixtures are the source of truth: if a test and a fixture disagree, the
@@ -31,8 +31,6 @@ abstract contract VcTestBase is Test {
     address internal constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
 
     string internal constant HASH_PARITY_VECTORS = "hash-parity/vectors.json";
-
-    string internal constant FORK_RPC_ENV = "VC_MAINNET_RPC_URL";
 
     /// @notice Root of the fixtures, relative to the Foundry project root.
     function fixturesDir() internal pure returns (string memory) {
@@ -54,31 +52,44 @@ abstract contract VcTestBase is Test {
         while (vm.keyExistsJson(json, string.concat(arrayPath, "[", vm.toString(count), "]"))) ++count;
     }
 
-    /* ─────────────────────────── mainnet fork
+    /* ─────────────────────────── fork gate
     ─────────────────────────── */
 
+    /// @notice The chain a suite forks: the environment variable that holds its
+    /// RPC URL, and its chain id. Ethereum mainnet unless the suite overrides it.
+    function forkTarget() internal pure virtual returns (string memory rpcEnv, uint256 chainId) {
+        return ("VC_MAINNET_RPC_URL", 1);
+    }
+
     function forkRpcUrl() internal view returns (string memory) {
-        return vm.envOr(FORK_RPC_ENV, string(""));
+        (string memory rpcEnv,) = forkTarget();
+        return vm.envOr(rpcEnv, string(""));
     }
 
     function hasForkRpc() internal view returns (bool) {
         return bytes(forkRpcUrl()).length != 0;
     }
 
-    /// @notice Forks Ethereum mainnet at the latest block when `VC_MAINNET_RPC_URL`
-    /// is set, and checks that the canonical VM is deployed there, so a wrong RPC
-    /// fails loudly instead of producing empty-code reverts. A no-op otherwise.
-    function forkMainnetIfConfigured() internal {
+    /// @notice Forks the suite's chain at the latest block when its RPC variable
+    /// is set, and checks the chain id and that the canonical VM is deployed there,
+    /// so a wrong RPC fails loudly instead of producing empty-code reverts. A no-op
+    /// otherwise.
+    function forkIfConfigured() internal {
         if (!hasForkRpc()) return;
         vm.createSelectFork(forkRpcUrl());
-        require(block.chainid == 1, "VcTestBase: VC_MAINNET_RPC_URL is not an Ethereum mainnet RPC");
+        (string memory rpcEnv, uint256 chainId) = forkTarget();
+        require(
+            block.chainid == chainId,
+            string.concat("VcTestBase: ", rpcEnv, " is not an RPC of chain ", vm.toString(chainId))
+        );
         require(VM_ADDR.code.length != 0, "VcTestBase: no VirtualMachine code at the canonical address");
     }
 
     /// @notice Skips the test, so CI without the RPC secret stays green.
     modifier onlyFork() {
         if (!hasForkRpc()) {
-            vm.skip(true, "VC_MAINNET_RPC_URL unset");
+            (string memory rpcEnv,) = forkTarget();
+            vm.skip(true, string.concat(rpcEnv, " unset"));
             return;
         }
         _;

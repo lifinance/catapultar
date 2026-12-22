@@ -118,7 +118,7 @@ contract IntegrationV2Test is VcTestBase {
     }
 
     function setUp() external {
-        forkMainnetIfConfigured();
+        forkIfConfigured();
         if (!hasForkRpc()) return;
         factory = new CatapultarFactory();
         validator = new CATValidatorV2(VM_ADDR);
