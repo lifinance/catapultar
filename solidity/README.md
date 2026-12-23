@@ -366,11 +366,18 @@ $ forge build
 $ forge test
 ```
 
-`test/vc/IntegrationV2.t.sol` runs the committed-program path against the canonical VirtualMachine on an Ethereum mainnet fork. Set `VC_MAINNET_RPC_URL` to run it; without the variable the test skips.
+Two groups of suites under `test/vc/` run against the canonical VirtualMachine on a fork. Each group reads its own RPC variable, and its tests skip when the variable is unset.
+
+| Suites | Fork | Variable |
+| --- | --- | --- |
+| `IntegrationV2.t.sol`: the committed-program path | Ethereum mainnet | `VC_MAINNET_RPC_URL` |
+| `DerivedGte.t.sol`, `DerivedLte.t.sol`, `DerivedPostCondition.t.sol`: the golden trigger programs of the compose compiler (`test/vc/fixtures/trigger-golden/`) through `CATValidatorV2.entry` | Base | `VC_BASE_RPC_URL` |
 
 ```shell
-$ VC_MAINNET_RPC_URL=https://... forge test --match-path 'test/vc/*'
+$ VC_MAINNET_RPC_URL=https://... VC_BASE_RPC_URL=https://... forge test --match-path 'test/vc/*'
 ```
+
+CI sets neither variable, so the fork tests skip there. Run them locally when you change `CATValidatorV2`, the suites or the fixtures.
 
 ### Audited bytecode check
 

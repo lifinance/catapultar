@@ -54,6 +54,7 @@ library ProgramBuilder {
 
     bytes4 internal constant SEL_EVALUATE_RPN = 0xfe79e115; // evaluateRPN(uint256[],bytes32,uint8)
     bytes4 internal constant SEL_ASSERT_GTE = 0xe1f0273e; // assertGreaterThanEqual(uint256,uint256)
+    bytes4 internal constant SEL_BALANCE_OF = 0x70a08231; // balanceOf(address)
 
     /* ─────────────────────────── Command packers
     ──────────────────────────── */
