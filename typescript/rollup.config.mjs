@@ -1,7 +1,7 @@
 // Dual-format build mirroring the ox/viem layout: path-preserved sources are
 // emitted to `_esm/` and `_cjs/` at the package root. Per-subdir
 // `package.json` markers (written by scripts/write-subdir-markers.mjs) flip
-// the module type per subtree. Declarations are emitted separately by tsc.
+// the module type per subtree. Declarations are emitted separately by TSRS.
 import esbuild from "rollup-plugin-esbuild";
 import pkg from "./package.json" with { type: "json" };
 
@@ -50,7 +50,7 @@ export default {
       // Keep in sync with `target` in tsconfig.base.json. esbuild does NOT read
       // `target` from a tsconfig (esbuild's `tsconfigRaw` only honours a subset
       // of options, and `target` is not among them), so it must be set here
-      // explicitly — tsc and rollup are two independent knobs on the same value.
+      // explicitly — TSRS and Rollup configure their targets independently.
       target: "es2021",
       sourceMap: true,
       tsconfig: "tsconfig.base.json",

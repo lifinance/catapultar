@@ -42,7 +42,7 @@
     "clean": "rm -rf _cjs _esm _types dist out",
     "prebuild": "bun run clean",
     "build:js": "rollup -c",
-    "build:types": "tsc --project tsconfig.build.json",
+    "build:types": "tsrs --project tsconfig.build.json",
     "build:markers": "node ./scripts/write-subdir-markers.mjs",
     "build:smoke": "node ./scripts/smoke.mjs",
     "build": "bun run build:js && bun run build:types && bun run build:markers && bun run build:smoke",
@@ -88,6 +88,6 @@
     "prool": "^0.2.17",
     "rollup": "^4.65.0",
     "rollup-plugin-esbuild": "^6.2.1",
-    "typescript": "^5.9.3"
+    "tsrs": "7.1.0-rc.2"
   }
 }
